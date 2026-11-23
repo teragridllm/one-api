@@ -208,14 +208,24 @@ def _read_body(resp):
     return body
 
 
+def _ssl_ca_bundle():
+    default = ssl.get_default_verify_paths().cafile
+    if default:
+        return default
+    # macOS ships a system CA bundle; python.org builds often have no default cafile.
+    # Prefer it over certifi so py2app bundles don't need certifi included.
+    if os.path.exists("/etc/ssl/cert.pem"):
+        return "/etc/ssl/cert.pem"
+    try:
+        import certifi
+        return certifi.where()
+    except Exception:
+        return None
+
+
 def _urlopen_with_ssl(req, timeout=None):
-    context = None
-    if not ssl.get_default_verify_paths().cafile:
-        try:
-            import certifi
-            context = ssl.create_default_context(cafile=certifi.where())
-        except Exception:
-            pass
+    cafile = _ssl_ca_bundle()
+    context = ssl.create_default_context(cafile=cafile) if cafile else None
     return urllib.request.urlopen(req, timeout=timeout, context=context)
 
 

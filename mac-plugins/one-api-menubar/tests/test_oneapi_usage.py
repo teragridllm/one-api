@@ -274,3 +274,31 @@ class CacheTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "nope.json")
             self.assertEqual(U.load_cache(path=p), (None, False))
+
+
+class SslContextTest(unittest.TestCase):
+    def test_system_ca_bundle_is_used_when_default_missing(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with patch.object(U.ssl, "get_default_verify_paths",
+                          return_value=SimpleNamespace(cafile=None)), \
+             patch.object(U.os.path, "exists", return_value=True):
+            self.assertEqual(U._ssl_ca_bundle(), "/etc/ssl/cert.pem")
+
+    def test_certifi_fallback_when_no_system_bundle(self):
+        from unittest.mock import patch, MagicMock
+        from types import SimpleNamespace
+        fake_certifi = MagicMock()
+        fake_certifi.where.return_value = "/fake/certifi.pem"
+        with patch.object(U.ssl, "get_default_verify_paths",
+                          return_value=SimpleNamespace(cafile=None)), \
+             patch.object(U.os.path, "exists", return_value=False), \
+             patch.dict("sys.modules", {"certifi": fake_certifi}):
+            self.assertEqual(U._ssl_ca_bundle(), "/fake/certifi.pem")
+
+    def test_default_cafile_is_respected(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with patch.object(U.ssl, "get_default_verify_paths",
+                          return_value=SimpleNamespace(cafile="/default/ca.pem")):
+            self.assertEqual(U._ssl_ca_bundle(), "/default/ca.pem")
